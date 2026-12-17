@@ -6,7 +6,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QSettings
 from PySide6.QtWidgets import QApplication
 
 from ui.history_dialog import HistoryDialog
@@ -69,4 +69,15 @@ def test_main_window_generates_both_modes(qapp, tmp_path, make_named_images):
     dialog = HistoryDialog(win._version, "", win)
     assert "更新履历" in dialog.windowTitle()
     dialog.close()
+    win.close()
+
+
+def test_window_activate_triggers_update_check(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    win = MainWindow(settings=settings)
+    calls = []
+    win._check_for_update = lambda: calls.append(1)
+    QApplication.sendEvent(win, QEvent(QEvent.Type.WindowActivate))
+    qapp.processEvents()
+    assert len(calls) == 1
     win.close()

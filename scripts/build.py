@@ -89,8 +89,18 @@ def main() -> int:
         "--add-data", f"{build_dir / 'version.json'}{add_data_sep}.",
         "--add-data", f"{build_dir / 'history-recent.json'}{add_data_sep}.",
         "--add-data", f"{ROOT / 'assets' / 'app.ico'}{add_data_sep}assets",
-        str(ROOT / "src" / "main.py"),
     ]
+    # Qt 标准按钮等内置文案的中文翻译（是/否/确定/取消）
+    try:
+        from PySide6.QtCore import QLibraryInfo
+        trans_dir = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+        for name in ("qtbase_zh_CN.qm", "qt_zh_CN.qm"):
+            qm = trans_dir / name
+            if qm.exists():
+                cmd += ["--add-data", f"{qm}{add_data_sep}PySide6/translations"]
+    except Exception:  # noqa: BLE001 - 缺翻译时仍可打包，仅按钮为英文
+        pass
+    cmd.append(str(ROOT / "src" / "main.py"))
     result = subprocess.run(cmd, cwd=str(ROOT))
     if result.returncode != 0:
         return _fail(f"PyInstaller 打包失败（退出码 {result.returncode}）")

@@ -355,10 +355,10 @@ class MainWindow(QMainWindow):
             self._update_thread.deleteLater()
             self._update_thread = None
 
-    def changeEvent(self, event) -> None:
+    def event(self, event) -> bool:
         if event.type() == QEvent.Type.WindowActivate:
             QTimer.singleShot(0, self._check_for_update)
-        super().changeEvent(event)
+        return super().event(event)
 
     def closeEvent(self, event) -> None:
         if self._running and self._thread is not None:
