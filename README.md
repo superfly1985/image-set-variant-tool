@@ -30,7 +30,7 @@ python -m pytest -q
 python scripts/build.py
 ```
 
-依赖：Python 3.12、PySide6、Pillow、numpy、opencv-python、PyInstaller、pytest。
+依赖：Python 3.12、PySide6、Pillow、PyInstaller、pytest。
 
 ## 构建与发布
 

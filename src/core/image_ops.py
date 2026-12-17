@@ -1,92 +1,115 @@
 # -*- coding: utf-8 -*-
-"""透视重采样与拍摄差异后期处理。"""
+"""透视重采样与拍摄差异后期处理（纯 Pillow，不依赖 numpy / OpenCV）。"""
 from __future__ import annotations
 
+import math
+import random
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Sequence
 
-import cv2
-import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
 from core import geometry
 
-_LUMA = np.array([0.299, 0.587, 0.114], dtype=np.float32)
-
 
 @lru_cache(maxsize=4)
-def _vignette_radial(height: int, width: int) -> np.ndarray:
-    """归一化径向距离平方/2，按尺寸缓存（每张图复用同一份只读数组）。"""
-    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
-    r2 = ((xx - width / 2.0) / (width / 2.0)) ** 2 + ((yy - height / 2.0) / (height / 2.0)) ** 2
-    return (r2 / 2.0).astype(np.float32)
+def _vignette_radial(width: int, height: int) -> Image.Image:
+    """归一化径向距离平方/2 的 8 位蒙版，按尺寸缓存（0 = 中心，255 = 四角）。"""
+    rg = Image.radial_gradient("L").resize((width, height), Image.Resampling.BILINEAR)
+    lut = tuple(int(round((g / 255.0) ** 2 * 255.0)) for g in range(256))
+    return rg.point(lut)
 
 
-def load_image_bgr(path: Path | str) -> np.ndarray:
-    """读取图片为 BGR ndarray，自动处理 EXIF 方向。"""
+@lru_cache(maxsize=32)
+def _noise_lut(sigma: float) -> Sequence[int]:
+    """均匀噪声 LUT：把 0..255 均匀字节映射为均值 128、标准差约 sigma 的分布。"""
+    amp = sigma * math.sqrt(3.0)
+    lut = []
+    for u in range(256):
+        v = 128.0 + ((u / 255.0) * 2.0 - 1.0) * amp
+        lut.append(max(0, min(255, int(round(v)))))
+    return tuple(lut)
+
+
+def _tone_lut(group: Dict[str, float]) -> list:
+    """把曝光、白平衡、伽马、对比度合并成每通道 256 项的查找表（同组共享）。"""
+    exposure = group["exposure"]
+    gains = (exposure * group["temp_r"], exposure * group["tint_g"], exposure * group["temp_b"])
+    gamma = float(group["gamma"])
+    contrast = float(group["contrast"])
+    do_gamma = abs(gamma - 1.0) > 1e-6
+    do_contrast = abs(contrast - 1.0) > 1e-6
+    lut = []
+    for gain in gains:
+        for v in range(256):
+            x = (v / 255.0) * gain
+            if x > 1.0:
+                x = 1.0
+            if do_gamma:
+                x = x ** gamma
+            if do_contrast:
+                x = (x - 0.45) * contrast + 0.45
+            if x < 0.0:
+                x = 0.0
+            elif x > 1.0:
+                x = 1.0
+            lut.append(int(round(x * 255.0)))
+    return lut
+
+
+def load_image_rgb(path: Path | str) -> Image.Image:
+    """读取图片为 RGB PIL 图像，自动处理 EXIF 方向。"""
     with Image.open(path) as im:
         im = ImageOps.exif_transpose(im)
-        rgb = np.array(im.convert("RGB"))
-    return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        return im.convert("RGB")
 
 
-def render_bgr(src_bgr: np.ndarray, group: Dict[str, float], image_params: Dict[str, float],
+def render_rgb(src_img: Image.Image, group: Dict[str, float], image_params: Dict[str, float],
                seed: int) -> Image.Image:
     """对一张原图按同组参数 + 逐张参数渲染，返回 RGB PIL 图像（与原图同尺寸）。"""
-    height, width = src_bgr.shape[:2]
+    width, height = src_img.size
 
     rot = geometry.rotation_matrix(image_params["yaw"], image_params["pitch"], image_params["roll"])
     f = geometry.focal_px(width)
     zoom = geometry.solve_zoom(width, height, f, rot, image_params["panx"], image_params["pany"])
     zoom *= image_params["extra_zoom"]
     m = geometry.dst_to_src_matrix(width, height, f, zoom, rot, image_params["panx"], image_params["pany"])
+    m22 = m[2][2]
+    coeffs = [m[0][0] / m22, m[0][1] / m22, m[0][2] / m22,
+              m[1][0] / m22, m[1][1] / m22, m[1][2] / m22,
+              m[2][0] / m22, m[2][1] / m22]
+    img = src_img.transform((width, height), Image.Transform.PERSPECTIVE, coeffs,
+                            Image.Resampling.BICUBIC)
 
-    warped = cv2.warpPerspective(
-        src_bgr, m, (width, height),
-        flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP,
-        borderMode=cv2.BORDER_REPLICATE,
-    )
-    img = cv2.cvtColor(warped, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    # 曝光、白平衡、伽马、对比度（同组共享）
+    img = img.point(_tone_lut(group))
 
-    # 曝光、白平衡、伽马、对比度、饱和度（同组共享）
-    exposure = np.float32(group["exposure"])
-    img *= np.array([exposure * group["temp_r"], exposure * group["tint_g"],
-                     exposure * group["temp_b"]], dtype=np.float32)
-    np.clip(img, 0.0, 1.0, out=img)
-
-    gamma = float(group["gamma"])
-    if abs(gamma - 1.0) > 1e-6:
-        np.power(img, gamma, out=img)
-    contrast = float(group["contrast"])
-    if abs(contrast - 1.0) > 1e-6:
-        img -= 0.45
-        img *= contrast
-        img += 0.45
-    luma = (img @ _LUMA)[..., None]
+    # 饱和度（同组共享）
     sat = float(group["saturation"])
     if abs(sat - 1.0) > 1e-6:
-        img -= luma
-        img *= sat
-        img += luma
-    np.clip(img, 0.0, 1.0, out=img)
+        img = ImageEnhance.Color(img).enhance(sat)
 
     # 暗角（每张独立）
-    radial = _vignette_radial(height, width)
-    img *= (1.0 - np.float32(image_params["vignette"]) * radial)[..., None]
+    vig = float(image_params["vignette"])
+    if vig > 0.0:
+        v_lut = tuple(max(0, min(255, int(round(255.0 - vig * r)))) for r in range(256))
+        mask = _vignette_radial(width, height).point(v_lut).convert("RGB")
+        img = ImageChops.multiply(img, mask)
 
     # 轻微失焦
-    if image_params["blur"] > 0:
-        img = cv2.GaussianBlur(img, (0, 0), image_params["blur"])
+    blur = float(image_params["blur"])
+    if blur > 0.0:
+        img = img.filter(ImageFilter.BoxBlur(blur))
 
-    # 噪点
-    noise_rng = np.random.default_rng(seed)
-    noise = noise_rng.standard_normal(size=img.shape, dtype=np.float32)
-    noise *= np.float32(image_params["noise"] / 255.0)
-    img += noise
-    np.clip(img, 0.0, 1.0, out=img)
+    # 噪点（每张独立）：均匀分布匹配高斯标准差，速度远快于逐像素高斯采样
+    sigma = float(image_params["noise"])
+    if sigma > 0.0:
+        raw = random.Random(seed).randbytes(width * height)
+        noise = Image.frombytes("L", (width, height), raw).point(_noise_lut(sigma)).convert("RGB")
+        img = ImageChops.add(img, noise, 1.0, -128)
 
-    return Image.fromarray((img * 255.0 + 0.5).astype(np.uint8))
+    return img
 
 
 def save_jpeg(pil_img: Image.Image, path: Path | str, quality: int) -> None:

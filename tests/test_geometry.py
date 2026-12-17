@@ -1,15 +1,23 @@
 # -*- coding: utf-8 -*-
 import random
 
-import numpy as np
-
 from core import geometry, params
+
+
+def _det3(m):
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
 
 
 def test_rotation_matrix_is_orthogonal():
     rot = geometry.rotation_matrix(3.0, -2.0, 1.5)
-    assert np.allclose(rot @ rot.T, np.eye(3), atol=1e-9)
-    assert abs(np.linalg.det(rot) - 1.0) < 1e-9
+    prod = geometry.mat_mul(rot, geometry.mat_transpose(rot))
+    for i in range(3):
+        for j in range(3):
+            expected = 1.0 if i == j else 0.0
+            assert abs(prod[i][j] - expected) < 1e-9, (i, j, prod[i][j])
+    assert abs(_det3(rot) - 1.0) < 1e-9
 
 
 def test_zoom_covers_all_random_parameters():

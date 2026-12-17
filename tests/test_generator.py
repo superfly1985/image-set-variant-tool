@@ -83,11 +83,11 @@ def test_group_sync_and_independent_geometry(make_named_images, tmp_path, monkey
     srcs = make_named_images(["A.jpg", "B.jpg", "C.jpg"])
     calls = []
 
-    def fake_render(bgr, group, image_params, seed):
+    def fake_render(src_img, group, image_params, seed):
         calls.append((dict(group), dict(image_params), seed))
         return Image.new("RGB", (8, 8), (10, 20, 30))
 
-    monkeypatch.setattr(generator.image_ops, "render_bgr", fake_render)
+    monkeypatch.setattr(generator.image_ops, "render_rgb", fake_render)
     result = generator.generate_set(
         srcs, tmp_path / "out", count=3, max_angle=3.5, exposure_amp=0.06,
         wb_amp=0.03, mode=generator.MODE_SET, seed=42,
@@ -114,11 +114,11 @@ def test_image_mode_same_group_sync(make_named_images, tmp_path, monkeypatch):
     srcs = make_named_images(["A.jpg", "B.jpg"])
     calls = []
 
-    def fake_render(bgr, group, image_params, seed):
+    def fake_render(src_img, group, image_params, seed):
         calls.append((dict(group), dict(image_params), seed))
         return Image.new("RGB", (8, 8), (10, 20, 30))
 
-    monkeypatch.setattr(generator.image_ops, "render_bgr", fake_render)
+    monkeypatch.setattr(generator.image_ops, "render_rgb", fake_render)
     generator.generate_set(srcs, tmp_path / "out", count=2, max_angle=2.0, exposure_amp=0.06,
                            wb_amp=0.03, mode=generator.MODE_IMAGE, seed=9)
     assert len(calls) == 4

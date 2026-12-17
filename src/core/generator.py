@@ -30,9 +30,9 @@ class GenerateResult:
     cancelled: bool = False
 
 
-def _render_job(src_bgr, group_params: Dict[str, float], image_params: Dict[str, float],
+def _render_job(src_img, group_params: Dict[str, float], image_params: Dict[str, float],
                 seed: int, out_path: Path) -> None:
-    pil_img = image_ops.render_bgr(src_bgr, group_params, image_params, seed)
+    pil_img = image_ops.render_rgb(src_img, group_params, image_params, seed)
     image_ops.save_jpeg(pil_img, out_path, int(image_params["jpg_quality"]))
 
 
@@ -59,16 +59,16 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
     rng = random.Random(seed)
     width = naming.digits_for_count(count)
 
-    sources = []      # (path, stem, bgr)
+    sources = []      # (path, stem, rgb)
     failures: List[str] = []
     for p in image_paths:
         pp = Path(p)
         try:
-            bgr = image_ops.load_image_bgr(pp)
+            rgb = image_ops.load_image_rgb(pp)
         except Exception as exc:  # noqa: BLE001 - 单张读取失败不影响其它图片
             failures.append(f"{pp.name}：无法读取图片（{exc}）")
             continue
-        sources.append((pp, pp.stem, bgr))
+        sources.append((pp, pp.stem, rgb))
     if not sources:
         raise ValueError("没有可用的图片")
 
@@ -78,7 +78,7 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
     reserved: Set[Path] = set()
 
     if mode == MODE_IMAGE:
-        for _path, stem, _bgr in sources:
+        for _path, stem, _rgb in sources:
             folder = naming.resolve_unique_dir(out_root_path, naming.image_folder_name(stem), reserved=reserved)
             folder.mkdir(parents=True, exist_ok=False)
             image_folders.append(folder)
@@ -88,7 +88,7 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
             base = naming.group_folder_name(sources[0][1], k, count)
             group_folders[k] = naming.resolve_unique_dir(out_root_path, base, reserved=reserved)
 
-    max_pixels = max(bgr.shape[0] * bgr.shape[1] for _p, _s, bgr in sources)
+    max_pixels = max(rgb.size[0] * rgb.size[1] for _p, _s, rgb in sources)
     workers = min(len(sources), os.cpu_count() or 1, MAX_WORKERS)
     if max_pixels > LARGE_IMAGE_PIXELS:
         workers = min(workers, 2)
@@ -111,7 +111,7 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
                 output_dirs.append(folder)
 
             jobs = []
-            for j, (src_path, stem, bgr) in enumerate(sources):
+            for j, (src_path, stem, rgb) in enumerate(sources):
                 image_params = params.draw_image_variation(rng, max_angle)
                 img_seed = rng.randrange(0, 2 ** 32)
                 if mode == MODE_SET:
@@ -119,7 +119,7 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
                     out_path = naming.resolve_unique_file(folder, base_file, ".jpg", reserved=reserved)
                 else:
                     out_path = image_folders[j] / f"{stem}_{k:0{width}d}.jpg"
-                future = pool.submit(_render_job, bgr, group_params, image_params, img_seed, out_path)
+                future = pool.submit(_render_job, rgb, group_params, image_params, img_seed, out_path)
                 jobs.append((future, src_path))
 
             for future, src_path in jobs:
