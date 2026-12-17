@@ -61,7 +61,7 @@ class ParamsPanel(QWidget):
         self._radio_image = QRadioButton("按图输出（一张原图一个文件夹）")
         self._radio_set.setChecked(True)
         self._radio_set.setToolTip("例：A_01/ 里放 A_01.jpg B_01.jpg …，10 套就是 10 个文件夹")
-        self._radio_image.setToolTip("例：A/ 里放 A_01.jpg … A_10.jpg，4 张原图就是 4 个文件夹")
+        self._radio_image.setToolTip("例：A_按图/ 里放 A_01.jpg … A_10.jpg，4 张原图就是 4 个文件夹")
         self._mode_group = QButtonGroup(self)
         self._mode_group.addButton(self._radio_set, 0)
         self._mode_group.addButton(self._radio_image, 1)

@@ -15,6 +15,11 @@ def test_group_folder_name():
     assert naming.group_folder_name("A", 12, 100) == "A_012"
 
 
+def test_image_folder_name():
+    assert naming.image_folder_name("A") == "A_按图"
+    assert naming.image_folder_name("IMG_001") == "IMG_001_按图"
+
+
 def test_resolve_unique_dir(tmp_path):
     (tmp_path / "A_01").mkdir()
     assert naming.resolve_unique_dir(tmp_path, "A_01").name == "A_01 (2)"

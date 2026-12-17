@@ -79,7 +79,7 @@ def generate_set(image_paths: Sequence[Path | str], out_root: Path | str, count:
 
     if mode == MODE_IMAGE:
         for _path, stem, _bgr in sources:
-            folder = naming.resolve_unique_dir(out_root_path, stem, reserved=reserved)
+            folder = naming.resolve_unique_dir(out_root_path, naming.image_folder_name(stem), reserved=reserved)
             folder.mkdir(parents=True, exist_ok=False)
             image_folders.append(folder)
             output_dirs.append(folder)

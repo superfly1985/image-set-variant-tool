@@ -20,6 +20,14 @@ def group_folder_name(first_stem: str, k: int, count: int) -> str:
     return f"{first_stem}_{index_text(k, count)}"
 
 
+IMAGE_FOLDER_SUFFIX = "_按图"
+
+
+def image_folder_name(stem: str) -> str:
+    """按图输出的文件夹名：<原图名>_按图。"""
+    return f"{stem}{IMAGE_FOLDER_SUFFIX}"
+
+
 def resolve_unique_dir(parent: Path | str, base: str, reserved: Optional[Set[Path]] = None) -> Path:
     """返回 parent 下不存在的目录路径：已存在或已预留则追加 " (2)"、" (3)"…"""
     parent_path = Path(parent)

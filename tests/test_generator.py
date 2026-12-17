@@ -48,9 +48,9 @@ def test_image_mode_structure(make_named_images, tmp_path):
         mode=generator.MODE_IMAGE, seed=11,
     )
     assert result.success == 9
-    assert sorted(p.name for p in out.iterdir()) == ["A", "B", "C"]
+    assert sorted(p.name for p in out.iterdir()) == ["A_按图", "B_按图", "C_按图"]
     for stem in ("A", "B", "C"):
-        names = sorted(p.name for p in (out / stem).iterdir())
+        names = sorted(p.name for p in (out / f"{stem}_按图").iterdir())
         assert names == [f"{stem}_01.jpg", f"{stem}_02.jpg", f"{stem}_03.jpg"]
 
 
@@ -76,7 +76,7 @@ def test_duplicate_stems_in_image_mode(make_named_images, tmp_path):
         wb_amp=0.0, mode=generator.MODE_IMAGE, seed=5,
     )
     assert result.success == 3
-    assert sorted(p.name for p in out.iterdir()) == ["A", "A (2)", "B"]
+    assert sorted(p.name for p in out.iterdir()) == ["A_按图", "A_按图 (2)", "B_按图"]
 
 
 def test_group_sync_and_independent_geometry(make_named_images, tmp_path, monkeypatch):

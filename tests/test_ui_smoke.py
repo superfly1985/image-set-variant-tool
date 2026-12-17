@@ -58,9 +58,9 @@ def test_main_window_generates_both_modes(qapp, tmp_path, make_named_images):
     win._on_start()
     assert _wait_until(qapp, lambda: not win._running, 30)
     out2 = tmp_path / "out_image"
-    assert sorted(p.name for p in out2.iterdir()) == ["A", "B"]
-    assert len(list((out2 / "A").iterdir())) == 2
-    assert len(list((out2 / "B").iterdir())) == 2
+    assert sorted(p.name for p in out2.iterdir()) == ["A_按图", "B_按图"]
+    assert len(list((out2 / "A_按图").iterdir())) == 2
+    assert len(list((out2 / "B_按图").iterdir())) == 2
 
     # 移除一套、清空
     win._set_list.remove_set(0)
