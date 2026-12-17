@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+build/
+发布/
+config.json
+*.zip
+*.7z.*
